@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2027 money plan · Crystal Khoo</title>
+<meta name="description" content="Plan 2027 in 3 minutes: how much to move into your savings and travel funds each month, and what's free to spend each day. Free, saved on your phone.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=League+Spartan:wght@500;600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/brand.css">
+<style>
+.hero{background:var(--ink);color:var(--cream);border-radius:var(--r);padding:20px;margin-bottom:14px;box-shadow:var(--sh)}
+.hero .k{font:700 12px var(--f-num);letter-spacing:.16em;text-transform:uppercase;color:#cfc6b5}
+.hero .big{font:700 clamp(40px,12vw,56px)/1 var(--f-num);color:#ffde59;margin:8px 0 2px}
+.hero .sub{color:#e1d4c2;font-size:15px}
+.hero .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;border-top:1px solid rgba(255,255,255,.15);padding-top:12px}
+.hero .grid span{display:block;font-size:13px;color:#cfc6b5}.hero .grid b{font:700 19px var(--f-num)}
+.fund{border-top:1px solid var(--line);padding:14px 0}.fund:first-of-type{border-top:0;padding-top:4px}
+.fund .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.fund .top b{font:700 16px var(--f-title)}.fund .top em{font:700 20px var(--f-num);font-style:normal;color:var(--red)}
+.pb{height:10px;border-radius:9px;background:#efe9dd;margin:8px 0 6px;overflow:hidden}.pb i{display:block;height:100%;background:var(--go)}
+.months{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:8px}
+.months button{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:6px 0;font:600 11px var(--f-num);cursor:pointer;color:var(--ink3)}
+.months button.done{background:var(--ink);border-color:var(--ink);color:#ffde59}
+.months button.now{border-color:var(--red);color:var(--red)}
+.ed{display:grid;grid-template-columns:1fr 110px 34px;gap:6px;align-items:center;margin-bottom:6px}
+.ed input{border:1.5px solid var(--line);border-radius:10px;padding:10px;background:#fff;min-width:0}
+.ed .x{border:0;background:none;font-size:18px;color:var(--ink3);cursor:pointer}
+.fe{border:1.5px dashed var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.fe .row input,.fe .row select{border:1.5px solid var(--line);border-radius:10px;padding:10px;background:#fff;width:100%;min-width:0}
+.fe label{font-size:13px;color:var(--ink2);display:block;margin:6px 0 3px}
+.log{font-size:14px}.log div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}
+.warn{background:#fbe6dc;color:var(--warn);border-radius:12px;padding:12px;font-size:15px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bb"><img src="../assets/logo.png" alt="ck"><div><b>Crystal Khoo</b><i>Knowing you better to serve you best</i></div></header>
+  <main id="app"></main>
+  <footer class="foot">
+    <p>Questions about your money?<br>I'm one message away.</p>
+    <a class="m" href="https://t.me/cryskhoo" target="_blank" rel="noopener">💬 Message me</a>
+    <a class="b" href="https://t.me/cryskhoo" target="_blank" rel="noopener">📣 Join my broadcast channel</a>
+  </footer>
+  <p class="note">Your plan is saved on this phone only. Nobody else can see it, Crystal included. For planning your own money, not financial advice.</p>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const KEY = "ck-plan-2027";
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => (n < 0 ? "−S$" : "S$") + Math.round(Math.abs(n)).toLocaleString("en-SG");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v) => { const n = parseFloat(String(v ?? "").replace(/[^\d.-]/g, "")); return isNaN(n) ? 0 : n; };
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 1800); }
+
+const DEFAULT = {
+  name: "", pay: "",
+  bills: [{ n: "Home / parents", a: 500 }, { n: "Phone plan", a: 20 }, { n: "Insurance", a: 250 }, { n: "Transport", a: 120 }, { n: "Subscriptions", a: 30 }],
+  funds: [
+    { n: "Emergency fund", emoji: "🛟", target: 15000, by: 12, saved: 0, done: [] },
+    { n: "Travel fund", emoji: "✈️", target: 4000, by: 11, saved: 0, done: [] },
+    { n: "Savings fund", emoji: "🏦", target: 6000, by: 12, saved: 0, done: [] },
+    { n: "Investing", emoji: "🌱", target: 3600, by: 12, saved: 0, done: [] },
+  ],
+  spent: {}, // "2027-01": [{a, t}]
+};
+let D;
+try { D = JSON.parse(localStorage.getItem(KEY)) || null; } catch { D = null; }
+let mode = D && D.pay ? "home" : "setup";
+if (!D) D = JSON.parse(JSON.stringify(DEFAULT));
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {} };
+
+// "Now" for the plan: the plan runs Jan–Dec 2027. Before 2027 it shows January.
+const today = new Date();
+const inPlan = today.getFullYear() === 2027;
+const curM = inPlan ? today.getMonth() : today.getFullYear() > 2027 ? 11 : 0;
+const ymKey = (m) => `2027-${String(m + 1).padStart(2, "0")}`;
+
+function fundMonthly(f) {
+  // spread what's left evenly over the months not yet ticked, up to the target month
+  const left = Math.max(0, f.target - f.saved);
+  const open = [];
+  for (let m = curM; m < f.by; m++) if (!f.done.includes(m)) open.push(m);
+  return { left, monthly: open.length ? left / open.length : left, monthsLeft: open.length };
+}
+function totals() {
+  const pay = num(D.pay), bills = D.bills.reduce((a, b) => a + num(b.a), 0);
+  const plan = D.funds.map((f) => ({ f, ...fundMonthly(f) }));
+  const aside = plan.reduce((a, p) => a + (p.f.done.includes(curM) ? 0 : p.monthly), 0) + plan.reduce((a, p) => a + (p.f.done.includes(curM) ? p.f._paid?.[curM] || 0 : 0), 0);
+  const free = pay - bills - aside;
+  const spentList = D.spent[ymKey(curM)] || [];
+  const spent = spentList.reduce((a, s) => a + s.a, 0);
+  const dim = new Date(2027, curM + 1, 0).getDate();
+  const dayNow = inPlan ? today.getDate() : 1;
+  const daysLeft = dim - dayNow + 1;
+  return { pay, bills, plan, aside, free, spent, spentList, daysLeft, perDay: (free - spent) / daysLeft, perWeek: ((free - spent) / daysLeft) * 7 };
+}
+
+function render() { $("#app").innerHTML = mode === "setup" ? setupView() : homeView(); }
+
+/* ───────── setup ───────── */
+function setupView() {
+  return `<div class="card"><h1>Your 2027 money plan</h1><p class="muted">Three minutes to set up. It tells you how much to move into each fund every month, and what's free to spend each day.</p>
+    <label class="f">Your first name</label><div class="in"><input id="nm" value="${esc(D.name)}" placeholder="e.g. Syarwina" style="font:500 18px var(--f-body)"></div>
+    <label class="f">What you take home each month, after CPF</label><div class="in"><span>S$</span><input id="pay" inputmode="decimal" value="${D.pay}" placeholder="e.g. 4200"></div></div>
+  <div class="card"><h3>Fixed bills each month</h3><p class="muted small">Things you pay every month no matter what. Rough is fine.</p>
+    <div id="bills">${D.bills.map((b, i) => `<div class="ed"><input data-b="${i}" data-k="n" value="${esc(b.n)}"><input data-b="${i}" data-k="a" inputmode="decimal" value="${b.a}"><button class="x" onclick="pull();D.bills.splice(${i},1);render()">✕</button></div>`).join("")}</div>
+    <button class="link" onclick="pull();D.bills.push({n:'',a:''});render()">+ Add a bill</button></div>
+  <div class="card"><h3>Your funds for 2027</h3><p class="muted small">How much you'd like in each by when, and what's in it already.</p>
+    <div id="funds">${D.funds.map((f, i) => `<div class="fe"><div style="display:flex;justify-content:space-between;align-items:center"><input data-f="${i}" data-k="n" value="${esc(f.n)}" style="font:700 16px var(--f-title);border:0;background:none;padding:0;min-width:0;flex:1">${D.funds.length > 1 ? `<button class="x" style="border:0;background:none;font-size:18px;color:var(--ink3)" onclick="pull();D.funds.splice(${i},1);render()">✕</button>` : ""}</div>
+      <div class="row"><div><label>Goal</label><input data-f="${i}" data-k="target" inputmode="decimal" value="${f.target}"></div>
+      <div><label>By end of</label><select data-f="${i}" data-k="by">${MON.map((m, k) => `<option value="${k + 1}" ${f.by === k + 1 ? "selected" : ""}>${m} 2027</option>`).join("")}</select></div>
+      <div><label>Saved so far</label><input data-f="${i}" data-k="saved" inputmode="decimal" value="${f.saved}"></div></div></div>`).join("")}</div>
+    <button class="link" onclick="pull();D.funds.push({n:'New fund',emoji:'⭐',target:1000,by:12,saved:0,done:[]});render()">+ Add a fund</button>
+    <div class="err" id="err"></div>
+    <button class="go" onclick="finish()">Make my plan</button>${D.pay ? `<button class="link" onclick="mode='home';render()">← Back to my plan</button>` : ""}</div>`;
+}
+function pull() {
+  const nm = $("#nm"), pay = $("#pay"); if (nm) D.name = nm.value.trim(); if (pay) D.pay = pay.value;
+  document.querySelectorAll("[data-b]").forEach((e) => (D.bills[+e.dataset.b][e.dataset.k] = e.dataset.k === "a" ? e.value : e.value));
+  document.querySelectorAll("[data-f]").forEach((e) => { const f = D.funds[+e.dataset.f], k = e.dataset.k; f[k] = k === "n" ? e.value : num(e.value); });
+}
+function finish() {
+  pull();
+  if (!(num(D.pay) > 0)) { $("#err").textContent = "Type what you take home each month."; return; }
+  D.bills = D.bills.filter((b) => b.n && num(b.a) > 0).map((b) => ({ n: b.n, a: num(b.a) }));
+  D.funds = D.funds.filter((f) => f.n && f.target > 0);
+  save(); mode = "home"; render(); scrollTo({ top: 0 }); toast("Plan saved on this phone ✓");
+}
+
+/* ───────── home ───────── */
+function homeView() {
+  const t = totals();
+  const tight = t.free < 0;
+  return `<h1 style="margin-top:4px">${esc(D.name || "My")}${D.name ? "'s" : ""} 2027 money plan</h1>
+  <div class="hero"><div class="k">${MON[curM]} 2027 · free to spend</div>
+    <div class="big">${fmt(Math.max(0, t.perDay))}<span style="font-size:20px;color:#e1d4c2"> a day</span></div>
+    <div class="sub">${fmt(t.free - t.spent)} left this month · about ${fmt(Math.max(0, t.perWeek))} a week · ${t.daysLeft} days to go</div>
+    <div class="grid"><div><span>Take home</span><b>${fmt(t.pay)}</b></div><div><span>Bills</span><b>${fmt(t.bills)}</b></div><div><span>Into funds</span><b>${fmt(t.aside)}</b></div></div></div>
+  ${tight ? `<div class="warn">Your funds and bills add up to more than you take home by ${fmt(-t.free)} a month. Try a later date or a smaller goal for one fund, and the plan rebalances.</div>` : ""}
+  <div class="card"><h3>Move this into each fund in ${MON[curM]}</h3>
+    ${t.plan.map(({ f, left, monthly, monthsLeft }, i) => {
+      const pct = Math.min(100, (f.saved / f.target) * 100), doneNow = f.done.includes(curM);
+      return `<div class="fund"><div class="top"><b>${f.emoji || "⭐"} ${esc(f.n)}</b><em>${left <= 0 ? "Done 🎉" : doneNow ? "Moved ✓" : fmt(monthly)}</em></div>
+        <div class="pb"><i style="width:${pct}%"></i></div>
+        <div class="kv small"><span>${fmt(f.saved)} of ${fmt(f.target)} · by ${MON[f.by - 1]}</span><span>${left > 0 ? monthsLeft + " months to go" : ""}</span></div>
+        <div class="months">${MON.map((m, k) => `<button class="${f.done.includes(k) ? "done" : ""} ${k === curM ? "now" : ""}" ${k >= f.by ? "disabled style='opacity:.35'" : ""} onclick="tick(${i},${k})" aria-label="${m}">${m[0]}</button>`).join("")}</div>
+        ${left > 0 && !doneNow ? `<button class="ghost" style="padding:10px;margin-top:10px" onclick="tick(${i},${curM})">✓ I moved ${fmt(monthly)} this month</button>` : ""}</div>`;
+    }).join("")}
+    <p class="muted small" style="margin-top:6px">Tap a month to tick it off. Miss one and the plan spreads the rest over the months left.</p></div>
+  <div class="card"><h3>Spent so far in ${MON[curM]}</h3>
+    <div class="row" style="align-items:stretch"><div class="in" style="flex:2"><span>S$</span><input id="sp" inputmode="decimal" placeholder="12.40" onkeydown="if(event.key==='Enter')addSpend()"></div><button class="go" style="margin:0;flex:0 0 96px;width:96px;padding:0" onclick="addSpend()">Add</button></div>
+    <div class="kv" style="margin-top:10px"><span>Spent</span><b>${fmt(t.spent)} of ${fmt(t.free)}</b></div>
+    <div class="pb"><i style="width:${Math.min(100, t.free > 0 ? (t.spent / t.free) * 100 : 100)}%;background:${t.spent > t.free ? "var(--warn)" : ""}"></i></div>
+    <div class="log">${t.spentList.slice(-5).reverse().map((s) => `<div><span>${new Date(s.t).toLocaleDateString("en-SG", { day: "numeric", month: "short" })}</span><span>${fmt(s.a)}</span></div>`).join("")}</div>
+    <p class="muted small" style="margin-top:10px">Want every dollar sorted for you? Text your spending to <a href="https://t.me/traCKbuCKs_bot" target="_blank" rel="noopener">traCKbuCKs</a> on Telegram.</p></div>
+  <div class="card"><h3>Your year at a glance</h3>
+    ${(() => { const yearIn = t.pay * 12, yearBills = t.bills * 12, toFunds = D.funds.reduce((a, f) => a + Math.max(0, f.target - f.saved), 0);
+      return `<div class="kv"><span>Take home in 2027</span><b>${fmt(yearIn)}</b></div><div class="kv"><span>Bills</span><b>${fmt(yearBills)}</b></div><div class="kv"><span>Still to move into funds</span><b>${fmt(toFunds)}</b></div><div class="kv"><span>Left for living and fun</span><b>${fmt(yearIn - yearBills - toFunds)}</b></div>`; })()}
+  </div>
+  <button class="ghost" onclick="mode='setup';render();scrollTo({top:0})">Edit my plan</button>
+  <div class="row" style="margin-top:4px"><button class="link" onclick="backup()">Save a backup</button><button class="link" onclick="$('#imp').click()">Restore a backup</button><button class="link" onclick="reset()">Start over</button></div>
+  <input type="file" id="imp" accept="application/json" hidden onchange="restore(this.files[0])">`;
+}
+function tick(i, m) {
+  const f = D.funds[i]; f._paid = f._paid || {};
+  if (f.done.includes(m)) { f.done = f.done.filter((x) => x !== m); f.saved = Math.max(0, f.saved - (f._paid[m] || 0)); delete f._paid[m]; toast(`${MON[m]} unticked`); }
+  else { const amt = Math.round(fundMonthly(f).monthly); f.done.push(m); f._paid[m] = amt; f.saved += amt; toast(`${f.n}: ${MON[m]} done ✓`); }
+  save(); render();
+}
+function addSpend() {
+  const a = num($("#sp").value); if (!(a > 0)) return;
+  (D.spent[ymKey(curM)] ||= []).push({ a, t: Date.now() }); save(); render(); toast(`Added ${fmt(a)} ✓`);
+}
+function backup() {
+  const blob = new Blob([JSON.stringify(D, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "my-2027-money-plan.json"; a.click();
+}
+function restore(file) { if (!file) return; file.text().then((t) => { D = JSON.parse(t); save(); mode = "home"; render(); toast("Restored ✓"); }).catch(() => toast("That file didn't work")); }
+function reset() { if (confirm("Start over? This clears your plan on this phone.")) { localStorage.removeItem(KEY); D = JSON.parse(JSON.stringify(DEFAULT)); mode = "setup"; render(); } }
+render();
+</script>
+</body>
+</html>

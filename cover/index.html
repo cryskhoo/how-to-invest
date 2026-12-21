@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cover check · Crystal Khoo</title>
+<meta name="description" content="Check your insurance and savings against Singapore's MoneySense guide in 5 minutes. Free, private, on your phone.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=League+Spartan:wght@500;600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/brand.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="bb"><img src="../assets/logo.png" alt="ck"><div><b>Crystal Khoo</b><i>Knowing you better to serve you best</i></div></header>
+  <div class="tabs" role="tablist"><button id="t-p" class="on" onclick="setTab('p')">Protection</button><button id="t-s" onclick="setTab('s')">Savings &amp; investing</button></div>
+  <p class="note">Free · about 5 minutes · your numbers stay on this phone</p>
+  <main id="app"></main>
+  <footer class="foot">
+    <p>Questions about your money?<br>I'm one message away.</p>
+    <a class="m" href="https://t.me/cryskhoo" target="_blank" rel="noopener">💬 Message me</a>
+    <a class="b" href="https://t.me/cryskhoo" target="_blank" rel="noopener">📣 Join my broadcast channel</a>
+  </footer>
+  <p class="note">Guide figures from MoneySense's Basic Financial Planning Guide. Arithmetic on your own numbers, for information only. Not financial advice, and not a recommendation to buy, keep or cancel any policy.</p>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => "S$" + Math.round(n).toLocaleString("en-SG");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v) => { const n = parseFloat(String(v).replace(/[^\d.]/g, "")); return isNaN(n) ? null : n; };
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 1800); }
+
+// simple line doodles in the brand ink
+const DOODLE = {
+  shield: '<svg class="doodle" viewBox="0 0 200 110" fill="none" stroke="#29251e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 100h180"/><path d="M100 18l34 12v26c0 22-15 36-34 42-19-6-34-20-34-42V30z"/><path d="M86 58l10 10 20-22" stroke="#b8962e"/><circle cx="40" cy="62" r="8"/><path d="M40 70v18m0 0l-8 12m8-12l8 12M40 76l-10 6m10-6l10 6"/><path d="M160 40l4 8 8 1-6 6 2 8-8-4-8 4 2-8-6-6 8-1z" stroke="#b8962e"/></svg>',
+  plant: '<svg class="doodle" viewBox="0 0 200 110" fill="none" stroke="#29251e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 100h180"/><rect x="112" y="70" width="18" height="30" rx="3"/><rect x="138" y="52" width="18" height="48" rx="3"/><rect x="164" y="34" width="18" height="66" rx="3"/><path d="M108 28h80" stroke-dasharray="5 5" stroke="#b8962e"/><path d="M60 100V66"/><path d="M60 76c-14 0-20-10-20-18 12 0 20 6 20 18zm0-6c0-14 8-22 20-22 0 12-8 22-20 22z" stroke="#b8962e"/><circle cx="30" cy="58" r="8"/><path d="M30 66v18m0 0l-8 12m8-12l8 12M30 72l-10 6m10-6l10 6"/></svg>',
+  table: '<svg class="doodle" viewBox="0 0 200 110" fill="none" stroke="#29251e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 100h180"/><rect x="40" y="22" width="52" height="66" rx="5"/><rect x="108" y="22" width="52" height="66" rx="5"/><path d="M50 40h32M50 52h24M50 64h28M118 40h32M118 52h24M118 64h28"/><path d="M96 56h8" stroke="#b8962e"/></svg>',
+};
+
+/* ───────── Protection ───────── */
+const PTYPES = ["Term life", "Whole life", "Early critical illness", "Critical illness", "Endowment", "Investment-linked (ILP)", "Accident plan", "Hospital plan (Integrated Shield)"];
+const SAMPLE_P = [
+  { type: "Term life", prem: 420, death: 300000, ci: 0, years: 35 },
+  { type: "Whole life", prem: 2400, death: 150000, ci: 50000, years: 0 },
+  { type: "Early critical illness", prem: 900, death: 0, ci: 100000, years: 30 },
+  { type: "Hospital plan (Integrated Shield)", prem: 600, death: 0, ci: 0, years: 0 },
+];
+const P = { step: 0, age: null, pay: null, deps: null, hosp: null, plans: [{ type: "", prem: "", death: "", ci: "", years: "" }], sample: false };
+
+/* ───────── Savings ───────── */
+const STYPES = ["Robo-adviser portfolio", "Unit trust", "ETF or shares", "Investment-linked (ILP)", "Endowment", "Other"];
+const SAMPLE_H = [
+  { type: "Robo-adviser portfolio", amt: 8000, fee: 0.65 },
+  { type: "Unit trust", amt: 12000, fee: 1.75 },
+  { type: "ETF or shares", amt: 5000, fee: 0.2 },
+];
+const S = { step: 0, age: null, spend: null, retire: null, rspend: null, cpf: null, invest: null, cash: "", holds: [{ type: "", amt: "", fee: "" }], growth: 6, sample: false };
+
+let TAB = "p";
+function setTab(t) { TAB = t; $("#t-p").classList.toggle("on", t === "p"); $("#t-s").classList.toggle("on", t === "s"); render(); scrollTo({ top: 0 }); }
+
+function stepsBar(n, label) { return `<div class="stepl">Step ${n} of 5 · ${label}</div><div class="steps">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</div>`; }
+
+function ask({ n, label, q, hint, field, prefix, value, back = true, opt = false, choices }) {
+  const body = choices
+    ? `<div class="choices">${choices.map(([v, t]) => `<button class="choice ${value === v ? "on" : ""}" onclick="answer('${field}','${v}')">${t}</button>`).join("")}</div>`
+    : `<label class="f" for="q">${hint}</label><div class="in">${prefix ? `<span>${prefix}</span>` : ""}<input id="q" inputmode="decimal" autocomplete="off" value="${value ?? ""}" onkeydown="if(event.key==='Enter')next('${field}',${opt})"></div><div class="err" id="err"></div>`;
+  return `<div class="card">${stepsBar(n, label)}<h2>${q}</h2>${choices && hint ? `<p class="muted small">${hint}</p>` : ""}${body}
+    ${choices ? "" : `<button class="go" onclick="next('${field}',${opt})">Next</button>`}
+    ${back ? `<button class="link" onclick="back()">← Back</button>` : ""}</div>`;
+}
+const cur = () => (TAB === "p" ? P : S);
+function answer(field, v) { cur()[field] = v; cur().step++; render(); }
+function back() { cur().step = Math.max(0, cur().step - 1); render(); }
+const RULES = {
+  age: [16, 80, "Please type an age between 16 and 80."],
+  pay: [300, 200000, "A rough monthly take-home is fine, like 4500."],
+  spend: [100, 100000, "A rough monthly amount is fine, like 2500."],
+  retire: [null, 80, "Please type an age between your age and 80."],
+  rspend: [0, 100000, "Leave it blank to use what you spend now."],
+  cpf: [0, 10000, "Leave it blank if you're not sure."],
+  invest: [0, 100000, "Type 0 if nothing yet."],
+};
+function next(field, opt) {
+  const raw = $("#q").value.trim(), v = num(raw), st = cur(), [lo, hi, msg] = RULES[field];
+  const min = field === "retire" ? (S.age || 16) + 1 : lo;
+  if (opt && raw === "") { st[field] = null; st.step++; return render(); }
+  if (v === null || v < min || v > hi) { $("#err").textContent = msg; return; }
+  st[field] = v; st.step++; render();
+}
+
+/* ───────── render ───────── */
+function render() { $("#app").innerHTML = TAB === "p" ? renderP() : renderS(); const q = $("#q"); if (q && innerWidth > 700) q.focus(); }
+
+function renderP() {
+  const s = P.step;
+  if (s === 0) return `<div class="card">${stepsBar(1, "about 5 minutes")}${DOODLE.shield}
+    <h1>How does your cover stack up?</h1>
+    <p>Put your policies next to Singapore's MoneySense guide, and see what you pay for every dollar of cover.</p>
+    <p class="muted small">✓ Uses MoneySense's own rules of thumb<br>✓ Your numbers stay on this phone<br>✓ Your plans, side by side</p>
+    <button class="go" onclick="P.step=1;render()">Check my cover</button>
+    <button class="ghost" onclick="useSampleP()">Try it with sample plans</button></div>`;
+  if (s === 1) return ask({ n: 2, label: "about 3 minutes", q: "How old are you?", hint: "Your age in years", field: "age", value: P.age, back: true });
+  if (s === 2) return ask({ n: 2, label: "about 3 minutes", q: "About how much do you take home each month?", hint: "After CPF. A rough number is fine.", field: "pay", prefix: "S$", value: P.pay });
+  if (s === 3) return ask({ n: 2, label: "about 2 minutes", q: "Does anyone rely on your income?", hint: "Children, parents, a partner, or a home loan you share.", field: "deps", value: P.deps, choices: [["yes", "Yes, someone relies on me"], ["no", "No, just me for now"]] });
+  if (s === 4) return ask({ n: 2, label: "about 2 minutes", q: "What hospital cover do you have?", hint: "Every Singaporean has MediShield Life. Many top it up with an Integrated Shield plan.", field: "hosp", value: P.hosp, choices: [["rider", "Integrated Shield plan with a rider"], ["isp", "Integrated Shield plan, no rider"], ["msl", "Only MediShield Life"], ["unsure", "Not sure"]] });
+  if (s === 5) return `<div class="card">${stepsBar(3, "about 2 minutes")}<h2>Add your policies</h2>
+    <p class="muted small">Copy a few numbers from the first page of each policy. Not sure? Leave a box at 0.</p>
+    <button class="ghost" onclick="useSampleP(true)">Use sample plans instead</button>
+    <div id="plans">${P.plans.map(planForm).join("")}</div>
+    <button class="link" onclick="saveP();P.plans.push({type:'',prem:'',death:'',ci:'',years:''});render()">+ Add another policy</button>
+    <div class="err" id="err"></div>
+    <button class="go" onclick="toResultsP()">See my results</button><button class="link" onclick="saveP();back()">← Back</button></div>`;
+  if (s === 6) return resultsP();
+  return compareP();
+}
+function planForm(p, i) {
+  return `<div class="plan" data-i="${i}"><div style="display:flex;justify-content:space-between"><b>Policy ${i + 1}</b>${P.plans.length > 1 ? `<button class="link" style="padding:0" onclick="saveP();P.plans.splice(${i},1);render()">Remove</button>` : ""}</div>
+    <label class="f">Type of plan</label><div class="in"><select data-k="type"><option value="">Choose a type</option>${PTYPES.map((t) => `<option ${p.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <label class="f">Premium per year</label><div class="in"><span>S$</span><input data-k="prem" inputmode="decimal" value="${p.prem}"></div>
+    <div class="row"><div><label class="f">Pays on death or disability</label><div class="in"><span>S$</span><input data-k="death" inputmode="decimal" value="${p.death}"></div></div>
+    <div><label class="f">Pays on critical illness</label><div class="in"><span>S$</span><input data-k="ci" inputmode="decimal" value="${p.ci}"></div></div></div>
+    <label class="f">Years covered (0 if for life)</label><div class="in"><input data-k="years" inputmode="decimal" value="${p.years}"></div></div>`;
+}
+function saveP() { document.querySelectorAll("#plans .plan").forEach((el) => { const p = P.plans[+el.dataset.i]; el.querySelectorAll("[data-k]").forEach((f) => (p[f.dataset.k] = f.value)); }); }
+function toResultsP() {
+  saveP();
+  const ok = P.plans.filter((p) => p.type && num(p.prem) > 0);
+  if (!ok.length) { $("#err").textContent = "Add at least one policy with a type and a premium, or use the sample plans."; return; }
+  P.plans = ok.map((p) => ({ type: p.type, prem: num(p.prem) || 0, death: num(p.death) || 0, ci: num(p.ci) || 0, years: num(p.years) || 0 }));
+  P.step = 6; render(); scrollTo({ top: 0 });
+}
+function useSampleP(keep) {
+  P.sample = true; P.plans = SAMPLE_P.map((x) => ({ ...x }));
+  if (!keep) { P.age = 30; P.pay = 4500; P.deps = "yes"; P.hosp = "rider"; }
+  if (!P.age) P.age = 30; if (!P.pay) P.pay = 4500; if (!P.deps) P.deps = "yes"; if (!P.hosp) P.hosp = "rider";
+  P.step = 6; render(); scrollTo({ top: 0 });
+}
+function barBlock({ title, guideLabel, guide, haveLabel, have, tag, extra = "" }) {
+  const max = Math.max(guide, have, 1), gp = (guide / max) * 100, hp = (have / max) * 100;
+  return `<div class="card"><span class="tag ${tag[0]}">${tag[1]}</span><h3>${title}</h3>
+    <div class="bar"><i style="width:${Math.max(2, hp)}%"></i><span class="mk" style="left:${Math.min(98, gp)}%">guide</span></div>
+    <div class="kv"><span>${guideLabel}</span><b>${fmt(guide)}</b></div><div class="kv"><span>${haveLabel}</span><b>${fmt(have)}</b></div>${extra}</div>`;
+}
+function resultsP() {
+  const annual = P.pay * 12, prem = P.plans.reduce((a, p) => a + p.prem, 0);
+  const life = P.plans.reduce((a, p) => a + p.death, 0), ci = P.plans.reduce((a, p) => a + p.ci, 0);
+  const lifeG = annual * 9, ciG = annual * 4, premG = annual * 0.15;
+  const gap = (have, g) => (have >= g ? ["ok", "At or above the guide"] : ["short", `${fmt(g - have)} below the guide`]);
+  const hosp = { rider: ["ok", "Integrated Shield plan with rider"], isp: ["ok", "Integrated Shield plan"], msl: ["short", "MediShield Life only"], unsure: ["na", "Not sure yet"] }[P.hosp];
+  const accident = P.plans.some((p) => /Accident/.test(p.type));
+  const sumText = `My cover check (${P.sample ? "sample plans" : "my plans"})\nPremiums: ${fmt(prem)} a year vs guide up to ${fmt(premG)}\nDeath & disability: ${fmt(life)} vs guide ${fmt(lifeG)}\nCritical illness: ${fmt(ci)} vs guide ${fmt(ciG)}\nHospital: ${hosp[1]}\nAccident plan: ${accident ? "yes" : "no"}`;
+  window._sumP = sumText;
+  return `<div class="card">${stepsBar(4, "about 1 minute")}${DOODLE.plant}<h1>${P.sample ? "Sample plans" : "Your cover"} next to the MoneySense guide</h1>
+    <p class="muted small">Based on ${fmt(P.pay)} take-home a month, so ${fmt(annual)} a year.</p></div>
+    ${barBlock({ title: "What you pay each year", guideLabel: "Guide: up to 15% of take-home", guide: premG, haveLabel: "You pay", have: prem, tag: prem <= premG ? ["ok", "Within the guide"] : ["short", `${fmt(prem - premG)} above the guide`] })}
+    ${barBlock({ title: "Death and total disability", guideLabel: "Guide: 9 years of income", guide: lifeG, haveLabel: "Your cover", have: life, tag: gap(life, lifeG), extra: P.deps === "no" ? `<p class="muted small" style="margin-top:8px">No one relies on your income yet, so this matters less today. It still clears debts and final costs.</p>` : "" })}
+    ${barBlock({ title: "Critical illness", guideLabel: "Guide: 4 years of income", guide: ciG, haveLabel: "Your cover", have: ci, tag: gap(ci, ciG) })}
+    <div class="card"><span class="tag ${hosp[0]}">${hosp[1]}</span><h3>Hospital bills</h3><p class="small">${P.hosp === "msl" ? "MediShield Life is sized for B2 and C class wards in public hospitals. An Integrated Shield plan covers private or A class wards." : P.hosp === "unsure" ? "Check your CPF or insurer app to see whether you have an Integrated Shield plan on top of MediShield Life." : "You have an Integrated Shield plan on top of MediShield Life."}</p></div>
+    <div class="card"><span class="tag ${accident ? "ok" : "na"}">${accident ? "Has an accident plan" : "No accident plan listed"}</span><h3>Accidents</h3><p class="small">An accident plan pays for clinic visits, physio and time off after an accident, where a hospital plan only pays if you're admitted.</p></div>
+    <p class="fine">Arithmetic from ${P.sample ? "sample figures" : "your figures"} and MoneySense's rules of thumb. Not a recommended amount of cover. Your own needs depend on your loans, family and savings.</p>
+    <details><summary>How these numbers are worked out</summary><p class="small muted" style="margin-top:8px">Yearly income is your monthly take-home × 12. MoneySense's Basic Financial Planning Guide suggests cover of about 9 times yearly income for death and total permanent disability, about 4 times for critical illness, and spending no more than 15% of take-home pay on insurance premiums.</p></details>
+    <button class="go" onclick="P.step=7;render();scrollTo({top:0})">Compare my plans side by side</button>
+    <button class="ghost" onclick="copySum(window._sumP)">Copy my summary</button>
+    <button class="link" onclick="P.step=5;render()">← Change my policies</button>`;
+}
+function compareP() {
+  const rows = P.plans.map((p, i) => { const pay = Math.max(p.death, p.ci); return { ...p, name: `Policy ${i + 1}`, per: pay ? (p.prem / pay) * 1000 : null }; });
+  return `<div class="card">${stepsBar(5, "last step")}${DOODLE.table}<h1>Side by side</h1><p class="muted small">What each policy costs for every S$1,000 it pays out. Lower is cheaper cover, but plans differ in more than price.</p>
+    <div class="tbl"><table><tr><th></th>${rows.map((r) => `<th>${r.name}</th>`).join("")}</tr>
+    <tr><th>Type</th>${rows.map((r) => `<td>${esc(r.type)}</td>`).join("")}</tr>
+    <tr><th>Premium a year</th>${rows.map((r) => `<td><b>${fmt(r.prem)}</b></td>`).join("")}</tr>
+    <tr><th>Pays out</th>${rows.map((r) => `<td><b>${r.death || r.ci ? fmt(Math.max(r.death, r.ci)) : "Bills"}</b></td>`).join("")}</tr>
+    <tr><th>Covered for</th>${rows.map((r) => `<td>${r.years ? r.years + " years" : "Life"}</td>`).join("")}</tr>
+    <tr><th>Yearly cost per S$1,000</th>${rows.map((r) => `<td><b>${r.per === null ? "–" : "S$" + r.per.toFixed(2)}</b></td>`).join("")}</tr></table></div></div>
+    <div class="card"><h3>Questions worth asking</h3><p class="small">• Does my critical illness plan cover early stages, or only late stage?<br>• Which of my plans stop paying, and at what age?<br>• Am I paying for cover twice across two plans?<br>• If I stopped working tomorrow, what would my family get, and how fast?</p>
+    <a class="go dark" style="text-align:center;text-decoration:none" href="https://t.me/cryskhoo" target="_blank" rel="noopener">Walk through it with me →</a></div>
+    <button class="ghost" onclick="copySum(window._sumP)">Copy my summary</button><button class="link" onclick="P.step=6;render()">← Back to my results</button>`;
+}
+
+/* ───────── Savings & investing ───────── */
+function renderS() {
+  const s = S.step;
+  if (s === 0) return `<div class="card">${stepsBar(1, "about 5 minutes")}${DOODLE.plant}
+    <h1>Are your savings on track?</h1>
+    <p>See the pot you'd need to retire on the life you want, whether you're on track, and what fees quietly cost you.</p>
+    <p class="muted small">✓ Works backwards from the life you want<br>✓ Shows the cost of fees over the years<br>✓ Your numbers stay on this phone</p>
+    <button class="go" onclick="S.step=1;render()">Check my savings</button>
+    <button class="ghost" onclick="useSampleS()">Try it with sample figures</button></div>`;
+  if (s === 1) return ask({ n: 2, label: "about 4 minutes", q: "How old are you?", hint: "Your age in years", field: "age", value: S.age });
+  if (s === 2) return ask({ n: 2, label: "about 4 minutes", q: "About how much do you spend in a month?", hint: "Everything: food, bills, transport, fun.", field: "spend", prefix: "S$", value: S.spend });
+  if (s === 3) return ask({ n: 2, label: "about 3 minutes", q: "When would you like to stop working?", hint: "The age. You can change it any time.", field: "retire", value: S.retire });
+  if (s === 4) return ask({ n: 2, label: "about 3 minutes", q: "How much would you like to spend each month once you stop?", hint: "In today's dollars. Leave it blank to use what you spend now.", field: "rspend", prefix: "S$", value: S.rspend, opt: true });
+  if (s === 5) return ask({ n: 2, label: "about 3 minutes", q: "Your expected CPF LIFE payout a month, if you know it", hint: "In today's dollars. You can find an estimate on the CPF website. Leave it blank if you're not sure.", field: "cpf", prefix: "S$", value: S.cpf, opt: true });
+  if (s === 6) return ask({ n: 2, label: "about 2 minutes", q: "How much do you put aside to invest each month?", hint: "A rough number. Type 0 if nothing yet.", field: "invest", prefix: "S$", value: S.invest });
+  if (s === 7) return `<div class="card">${stepsBar(3, "about 2 minutes")}<h2>What you have now</h2>
+    <p class="muted small">Rough numbers are fine. The yearly fee is on each fund's fact sheet.</p>
+    <button class="ghost" onclick="useSampleS(true)">Use sample figures instead</button>
+    <label class="f">Cash in the bank</label><div class="in"><span>S$</span><input id="cash" inputmode="decimal" value="${S.cash}"></div>
+    <div id="holds">${S.holds.map(holdForm).join("")}</div>
+    <button class="link" onclick="saveS();S.holds.push({type:'',amt:'',fee:''});render()">+ Add another investment</button>
+    <div class="err" id="err"></div>
+    <button class="go" onclick="toResultsS()">See my results</button><button class="link" onclick="saveS();back()">← Back</button></div>`;
+  if (s === 8) return resultsS();
+  return compareS();
+}
+function holdForm(h, i) {
+  return `<div class="plan" data-i="${i}"><div style="display:flex;justify-content:space-between"><b>Investment ${i + 1}</b>${S.holds.length > 1 ? `<button class="link" style="padding:0" onclick="saveS();S.holds.splice(${i},1);render()">Remove</button>` : ""}</div>
+    <label class="f">Type</label><div class="in"><select data-k="type"><option value="">Choose a type</option>${STYPES.map((t) => `<option ${h.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <div class="row"><div><label class="f">Amount in it now</label><div class="in"><span>S$</span><input data-k="amt" inputmode="decimal" value="${h.amt}"></div></div>
+    <div><label class="f">Yearly fee</label><div class="in"><input data-k="fee" inputmode="decimal" value="${h.fee}"><span>%</span></div></div></div></div>`;
+}
+function saveS() { const c = $("#cash"); if (c) S.cash = c.value; document.querySelectorAll("#holds .plan").forEach((el) => { const h = S.holds[+el.dataset.i]; el.querySelectorAll("[data-k]").forEach((f) => (h[f.dataset.k] = f.value)); }); }
+function toResultsS() {
+  saveS();
+  S.holds = S.holds.filter((h) => num(h.amt) > 0).map((h) => ({ type: h.type || "Investment", amt: num(h.amt), fee: num(h.fee) || 0 }));
+  if (!S.holds.length) S.holds = [];
+  S.step = 8; render(); scrollTo({ top: 0 });
+}
+function useSampleS(keep) {
+  S.sample = true; S.holds = SAMPLE_H.map((x) => ({ ...x })); S.cash = 15000;
+  if (!keep || !S.age) { S.age = 32; S.spend = 2500; S.retire = 60; S.rspend = 3000; S.cpf = 1000; S.invest = 500; }
+  S.step = 8; render(); scrollTo({ top: 0 });
+}
+function fv(lump, monthly, rate, years) {
+  const m = rate / 12, n = Math.round(years * 12);
+  return m === 0 ? lump + monthly * n : lump * Math.pow(1 + m, n) + monthly * ((Math.pow(1 + m, n) - 1) / m) * (1 + m);
+}
+function calcS() {
+  const years = Math.max(1, S.retire - S.age), infl = Math.pow(1.03, years);
+  const want = (S.rspend || S.spend) * infl, cpf = (S.cpf || 0) * infl, gapMonthly = Math.max(0, want - cpf);
+  const r = 0.04 / 12, n = Math.max(1, (87 - S.retire) * 12);
+  const pot = gapMonthly * (1 - Math.pow(1 + r, -n)) / r;
+  const H = S.holds.reduce((a, h) => a + h.amt, 0);
+  const fee = H ? S.holds.reduce((a, h) => a + h.amt * h.fee, 0) / H / 100 : 0;
+  const g = S.growth / 100;
+  const gross = fv(H, S.invest, g, years), net = fv(H, S.invest, g - fee, years);
+  const gn = (g - fee) / 12, N = years * 12, grow = Math.pow(1 + gn, N);
+  const need = Math.max(0, (pot - H * grow) * gn / ((grow - 1) * (1 + gn)));
+  return { years, want, cpf, gapMonthly, pot, H, fee, gross, net, feesCost: gross - net, need, cash: num(S.cash) || 0, efG: S.spend * 6 };
+}
+function resultsS() {
+  const c = calcS();
+  const onTrack = c.net >= c.pot;
+  window._sumS = `My savings check (${S.sample ? "sample figures" : "my figures"})\nPot needed at ${S.retire}: ${fmt(c.pot)}\nOn track for: ${fmt(c.net)} (at ${S.growth}% growth, after fees)\nInvest a month to get there: ${fmt(c.need)}\nRainy-day cash: ${fmt(c.cash)} vs 6 months ${fmt(c.efG)}\nFees over ${c.years} years: ${fmt(c.feesCost)}`;
+  return `<div class="card">${stepsBar(4, "about 1 minute")}${DOODLE.plant}<h1>${S.sample ? "Sample figures" : "Your savings"}, worked backwards</h1>
+    <p class="muted small">Growth we assume each year (an illustration, not a promise):</p>
+    <div class="tabs" style="margin:0">${[4, 6, 8].map((g) => `<button class="${S.growth === g ? "on" : ""}" onclick="S.growth=${g};render()">${g}%</button>`).join("")}</div></div>
+    <div class="card"><span class="tag ${onTrack ? "ok" : "short"}">${onTrack ? "On track" : fmt(c.pot - c.net) + " short"}</span><h3>Your retirement pot at ${S.retire}</h3>
+      <div class="bar"><i style="width:${Math.max(2, Math.min(100, (c.net / Math.max(c.pot, c.net, 1)) * 100))}%"></i><span class="mk" style="left:${Math.min(98, (c.pot / Math.max(c.pot, c.net, 1)) * 100)}%">needed</span></div>
+      <div class="kv"><span>Pot you'd need</span><b>${fmt(c.pot)}</b></div><div class="kv"><span>Where you're heading, after fees</span><b>${fmt(c.net)}</b></div>
+      <div class="kv"><span>Invest this a month to get there</span><b>${fmt(c.need)}</b></div>
+      <p class="muted small" style="margin-top:8px">You'd like ${fmt(S.rspend || S.spend)} a month in today's dollars. At 3% inflation that's ${fmt(c.want)} a month by ${S.retire}${c.cpf ? `, with about ${fmt(c.cpf)} from CPF LIFE` : ""}.</p></div>
+    ${barBlock({ title: "Rainy-day cash", guideLabel: "Guide: 6 months of spending", guide: c.efG, haveLabel: "Cash you have", have: c.cash, tag: c.cash >= c.efG ? ["ok", "Covered"] : ["short", `${fmt(c.efG - c.cash)} to go`] })}
+    <div class="card"><span class="tag ${c.fee > 0.01 ? "short" : "ok"}">${(c.fee * 100).toFixed(2)}% a year on average</span><h3>What fees cost you over ${c.years} years</h3>
+      <div class="bar"><i style="width:${Math.max(2, (c.feesCost / Math.max(c.gross, 1)) * 100)}%"></i></div>
+      <div class="kv"><span>Total before fees</span><b>${fmt(c.gross)}</b></div><div class="kv"><span>Paid in fees</span><b>${fmt(c.feesCost)}</b></div></div>
+    <p class="fine">Illustration from ${S.sample ? "sample figures" : "your figures"}: ${S.growth}% growth a year, 3% inflation, and a pot that pays out until 87 while earning 4%. Not a promise and not a recommendation to buy or sell anything.</p>
+    <details><summary>How these numbers are worked out</summary><p class="small muted" style="margin-top:8px">Your monthly spending is grown at 3% a year to your retirement age, less any CPF LIFE payout. The pot is what would pay that amount each month until age 87 while earning 4% a year. Your current investments and monthly top-ups are grown at ${S.growth}% a year minus their average fee. The rainy-day guide is MoneySense's 6 months of expenses.</p></details>
+    <button class="go" onclick="S.step=9;render();scrollTo({top:0})">Compare my investments</button>
+    <button class="ghost" onclick="copySum(window._sumS)">Copy my summary</button><button class="link" onclick="S.step=7;render()">← Change my figures</button>`;
+}
+function compareS() {
+  if (!S.holds.length) return `<div class="card"><h2>No investments added</h2><p class="muted small">Add what you hold to see the fees side by side.</p><button class="go" onclick="S.step=7;render()">Add my investments</button></div>`;
+  return `<div class="card">${stepsBar(5, "last step")}${DOODLE.table}<h1>Side by side</h1><p class="muted small">What each one costs you a year, for every S$1,000 in it.</p>
+    <div class="tbl"><table><tr><th></th>${S.holds.map((h, i) => `<th>Investment ${i + 1}</th>`).join("")}</tr>
+    <tr><th>Type</th>${S.holds.map((h) => `<td>${esc(h.type)}</td>`).join("")}</tr>
+    <tr><th>Amount now</th>${S.holds.map((h) => `<td><b>${fmt(h.amt)}</b></td>`).join("")}</tr>
+    <tr><th>Yearly fee</th>${S.holds.map((h) => `<td><b>${h.fee.toFixed(2)}%</b></td>`).join("")}</tr>
+    <tr><th>Fee per S$1,000</th>${S.holds.map((h) => `<td><b>S$${(h.fee * 10).toFixed(2)}</b></td>`).join("")}</tr>
+    <tr><th>Fees this year</th>${S.holds.map((h) => `<td><b>${fmt((h.amt * h.fee) / 100)}</b></td>`).join("")}</tr></table></div>
+    <p class="fine">Investments differ in more than fees: risk, lock-in and what they hold. Not a recommendation to buy or sell anything.</p></div>
+    <div class="card"><h3>Questions worth asking</h3><p class="small">• What am I paying in total, including platform and fund fees?<br>• Is my rainy-day cash separate from what I invest?<br>• How much should I invest a month to retire when I want?<br>• Am I taking more risk than I'm comfortable with?</p>
+    <a class="go dark" style="text-align:center;text-decoration:none" href="https://t.me/cryskhoo" target="_blank" rel="noopener">Walk through it with me →</a></div>
+    <button class="ghost" onclick="copySum(window._sumS)">Copy my summary</button><button class="link" onclick="S.step=8;render()">← Back to my results</button>`;
+}
+function copySum(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast("Copied ✓"), () => toast("Couldn't copy")); }
+render();
+</script>
+</body>
+</html>
